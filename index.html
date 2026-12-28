@@ -1,0 +1,95 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Siłownia</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#111418">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111418;color:#eee;font:18px system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:16px}h1,h2{text-align:center}
+button,input{font:inherit;color:inherit;background:#222831;border:1px solid #555;border-radius:14px;padding:12px}
+input{width:100%;min-width:0;padding:8px;text-align:center}
+.row{display:flex;gap:10px;margin:10px 0}.row>*{flex:1}.wide{display:block;width:100%;margin:10px 0}
+.ex{display:flex;justify-content:space-between;align-items:center;text-align:left}
+.dot{width:16px;height:16px;border-radius:50%;flex:none}small{color:#aaa;display:block;text-align:center}
+.go{background:#1f8b4c}.gif{height:200px;border:2px dashed #555;border-radius:18px;display:flex;align-items:center;justify-content:center}
+.gif img{max-width:100%;max-height:100%}.big{font-size:64px;text-align:center;margin:12px}
+dialog{background:#222831;color:#eee;border:1px solid #777;border-radius:16px}
+</style></head><body><main id="m"></main>
+<dialog id="d"><p id="dt"></p><div class="row"><button id="no">Nie</button><button id="yes" class="go">Tak</button></div></dialog>
+<script>
+const $=id=>document.getElementById(id),KEY='gym1';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function ex(n,s,min,max,u='x',inc=1,rest=120){return{id:Math.random().toString(36).slice(2),n,s,min,max,u,inc,rest,ws:2.5,t:Array(s).fill(min),w:Array(s).fill(0),gif:''}}
+const run=()=>ex('Bieżnia',1,15,15,'min',0,0);
+function defaults(){return{plans:{
+A:[ex('Goblet squat',3,8,12),ex('DB bench press',3,8,12),ex('Lat pulldown – chwyt neutralny',3,8,12),ex('Leg curl',3,10,12),ex('Biceps cable curl',2,10,12),ex('Cable crunch',2,12,15),run()],
+B:[ex('Bench press',3,8,12),ex('Leg press',3,10,12),ex('Seated cable row',3,8,12),ex('Lateral raises',2,12,15),ex('Triceps pushdown',2,10,12),ex('Farmer walk',2,20,30,'m',10),run()],
+C:[ex('Trap bar deadlift',3,8,12),ex('Lat pulldown',3,8,12),ex('Incline DB bench press',3,8,12),ex('Wyciskanie na barki na maszynie',2,10,12),ex('Hammer curl',2,10,12),ex('Plank',2,30,45,'s',2),run()]},
+last:{},ses:{},log:[],timer:null}}
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}S=S||defaults();
+let view=['home'],ac;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('Nie udało się zapisać danych!')}};
+const go=(...v)=>{view=v;render()};
+function ask(text,fn){$('dt').textContent=text;$('yes').onclick=()=>{$('d').close();fn()};$('no').onclick=()=>$('d').close();$('d').showModal()}
+const done=(p,e)=>(S.ses[p]?.sets[e.id]||[]).length;
+function close(p,finished){const s=S.ses[p];if(!s)return;
+ for(const e of S.plans[p]){const r=s.sets[e.id];if(!r)continue;
+  S.log.push({date:s.start,plan:p,id:e.id,name:e.n,unit:e.u,sets:r});
+  r.forEach((x,i)=>e.w[i]=x.kg);
+  if(r.length>=e.s&&r.every(x=>x.reps>=x.target)&&e.inc){
+   const i=e.t.findIndex(v=>v<e.max);
+   if(i>=0)e.t[i]=Math.min(e.max,e.t[i]+e.inc);
+   else{e.t=Array(e.s).fill(e.min);e.w=e.w.map(k=>k?k+e.ws:0)}}}
+ if(finished)S.last[p]=Date.now();
+ if(S.timer?.p===p)S.timer=null;delete S.ses[p];save()}
+function expire(){for(const p in S.ses)if(Date.now()-S.ses[p].start>4*36e5)close(p,false)}
+const session=p=>S.ses[p]||(S.ses[p]={start:Date.now(),sets:{}});
+const left=()=>Math.max(0,Math.ceil((S.timer.paused??S.timer.end-Date.now())/1000));
+const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+function startTimer(p,id,sec,work){S.timer={p,id,work,end:Date.now()+sec*1000,paused:null};
+ try{ac=ac||new AudioContext();ac.resume()}catch(e){}
+ navigator.wakeLock?.request('screen').catch(()=>{});save();render()}
+function endTimer(){const t=S.timer;S.timer=null;const e=S.plans[t.p].find(x=>x.id===t.id);
+ if(t.work)session(t.p).sets[e.id]=[{reps:e.t[0],target:e.t[0],kg:0}];
+ save();if(!e||done(t.p,e)>=e.s)go('plan',t.p);else render()}
+function beep(){navigator.vibrate?.([300,100,300]);try{const o=ac.createOscillator();o.connect(ac.destination);o.start();o.stop(ac.currentTime+.6)}catch(e){}}
+setInterval(()=>{if(!S.timer||S.timer.paused!=null)return;if(left()===0){beep();endTimer()}else if($('clock'))$('clock').textContent=fmt(left())},250);
+const head=(title,back)=>`<button id="back">←</button><h2>${title}</h2>`;
+function render(){expire();const[v,p,id]=view,m=$('m');
+ if(v==='home'){m.innerHTML='<h1>Witaj Karol</h1><hr>'+Object.keys(S.plans).map(k=>`<button class="wide" data-p="${k}">Trening ${k}${S.ses[k]?' (w trakcie)':''}</button><small>Ostatnio: ${S.last[k]?new Date(S.last[k]).toLocaleDateString('pl-PL'):'—'}</small>`).join('')+'<button class="wide" id="gear">⚙ Ustawienia</button>';
+  m.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>go('plan',b.dataset.p));$('gear').onclick=()=>go('set','A');return}
+ if(v==='set')return settings(p);
+ const list=S.plans[p];
+ if(v==='plan'){m.innerHTML=head('Trening '+p)+`<h2>${list.filter(e=>done(p,e)>=e.s).length}/${list.length}</h2>`+list.map(e=>`<button class="wide ex" data-id="${e.id}"><span>${esc(e.n)}</span><span class="dot" style="background:${done(p,e)>=e.s?'#2ecc55':done(p,e)||S.timer?.id===e.id?'#fc0':'#e33'}"></span></button>`).join('')+'<button class="wide go" id="fin">Zakończ trening</button>';
+  m.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>go('ex',p,b.dataset.id));
+  $('fin').onclick=()=>ask('Zakończyć trening i zapisać?',()=>{close(p,true);go('home')})}
+ else{const e=list.find(x=>x.id===id),n=done(p,e),t=S.timer,mine=t&&t.id===id,prev=[...S.log].reverse().find(l=>l.id===id),r=S.ses[p]?.sets[id]||[];
+  const kg=e.w[n]||r[n-1]?.kg||0;
+  let h=head(`Trening ${p} | ${esc(e.n)}`)+`<div class="gif">${e.gif?`<img src="${esc(e.gif)}" alt="">`:'miejsce na GIF'}</div>`;
+  if(prev)h+=`<small>Ostatnio: ${prev.sets.map(x=>(x.kg?x.kg+' kg × ':'')+x.reps).join(', ')} ${prev.unit}</small>`;
+  if(mine)h+=`<div class="big" id="clock">${fmt(left())}</div><div class="row"><button id="pause">${t.paused!=null?'Wznów':'Pauza'}</button><button id="skip">Pomiń</button></div>`;
+  else if(n>=e.s)h+='<h2>Ćwiczenie wykonane ✔</h2>';
+  else if(e.u==='min')h+=`<div class="big">${e.t[0]}:00</div><button class="wide go" id="ok">Start ➜</button>`;
+  else h+=`<h2>Seria ${n+1}/${e.s} · plan: ${e.t[n]} ${e.u}</h2><div class="row"><label>Wykonane (${e.u})<input id="reps" type="number" min="0" inputmode="numeric" value="${e.t[n]}"></label><label>Ciężar (kg)<input id="kg" type="number" min="0" step="0.5" inputmode="decimal" value="${kg}"></label></div><button class="wide go" id="ok">Zatwierdź serię ➜</button>`;
+  m.innerHTML=h;
+  if(mine){$('pause').onclick=()=>{if(t.paused!=null){t.end=Date.now()+t.paused;t.paused=null}else t.paused=t.end-Date.now();save();render()};
+   $('skip').onclick=()=>ask(t.work?'Pominąć resztę czasu i zaliczyć ćwiczenie?':'Pominąć przerwę?',()=>{if(S.timer===t)endTimer()})}
+  if($('ok'))$('ok').onclick=()=>{const go2=()=>{
+     if(e.u==='min'){session(p);return startTimer(p,id,e.t[0]*60,true)}
+     const x={reps:Math.max(0,+$('reps').value||0),target:e.t[n],kg:Math.max(0,+$('kg').value||0)};
+     const s=session(p);(s.sets[id]=s.sets[id]||[]).push(x);startTimer(p,id,e.rest,false)};
+    t?ask('Inny timer jeszcze działa. Przerwać go?',go2):go2()}}
+ $('back').onclick=()=>go(...(v==='ex'?['plan',p]:['home']))}
+function settings(p){const list=S.plans[p],F=[['s','Serie'],['min','Od'],['max','Do'],['inc','Skok'],['rest','Przerwa (s)'],['ws','Skok kg']];
+ $('m').innerHTML=head('Ustawienia')+'<div class="row">'+Object.keys(S.plans).map(k=>`<button data-p="${k}" class="${k===p?'go':''}">${k}</button>`).join('')+'</div>'+list.map((e,i)=>`<fieldset data-i="${i}"><input data-f="n" value="${esc(e.n)}"><div class="row">${F.slice(0,3).map(([f,l])=>`<label>${l}<input type="number" data-f="${f}" value="${e[f]}"></label>`).join('')}</div><div class="row">${F.slice(3).map(([f,l])=>`<label>${l}<input type="number" data-f="${f}" value="${e[f]}"></label>`).join('')}</div>Plan teraz / kg (po serii, np. 9-8-8)<div class="row"><input data-f="t" value="${e.t.join('-')}"><input data-f="w" value="${e.w.join('-')}"></div><input data-f="gif" placeholder="plik GIF, np. squat.gif" value="${esc(e.gif)}"><button class="wide" data-del="${i}">Usuń</button></fieldset>`).join('')+'<button class="wide" id="add">+ Dodaj ćwiczenie</button><button class="wide" id="exp">Eksportuj kopię</button><label>Wczytaj kopię<input type="file" id="imp" accept=".json"></label>';
+ $('back').onclick=()=>go('home');
+ document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>go('set',b.dataset.p));
+ document.querySelectorAll('[data-f]').forEach(inp=>inp.onchange=()=>{const e=list[inp.closest('fieldset').dataset.i],f=inp.dataset.f,v=inp.value;
+  if(f==='n'||f==='gif')e[f]=v;
+  else if(f==='t'||f==='w'){const a=v.split('-').map(x=>+x.replace(',','.')||0);e[f]=e[f].map((o,i)=>a[i]??o)}
+  else{e[f]=Math.max(f==='s'?1:0,+v||0);if(f==='s'){e.s=Math.round(e.s);e.t=Array.from({length:e.s},(_,i)=>e.t[i]??e.min);e.w=Array.from({length:e.s},(_,i)=>e.w[i]??e.w[0])}
+   if(f==='min'){e.max=Math.max(e.max,e.min);e.t=e.t.map(()=>e.min)}}
+  save();render()});
+ document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>ask('Usunąć ćwiczenie?',()=>{const[x]=list.splice(b.dataset.del,1);if(S.timer?.id===x.id)S.timer=null;save();render()}));
+ $('add').onclick=()=>{list.push(ex('Nowe ćwiczenie',3,8,12));save();render()};
+ $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='silownia-kopia.json';a.click()};
+ $('imp').onchange=async ev=>{try{const d=JSON.parse(await ev.target.files[0].text());if(!d.plans||!d.log)throw 0;ask('Zastąpić obecne dane kopią?',()=>{S=d;save();go('home')})}catch(e){alert('To nie jest poprawna kopia.')}}}
+render();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
