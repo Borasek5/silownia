@@ -7,7 +7,7 @@ input{width:100%;min-width:0;padding:8px;text-align:center}
 .row{display:flex;gap:10px;margin:10px 0}.row>*{flex:1}.wide{display:block;width:100%;margin:10px 0}
 .ex{display:flex;justify-content:space-between;align-items:center;text-align:left}
 .dot{width:16px;height:16px;border-radius:50%;flex:none}small{color:#aaa;display:block;text-align:center}
-.go{background:#1f8b4c}.gif{height:200px;border:2px dashed #555;border-radius:18px;display:flex;align-items:center;justify-content:center}
+.go{background:#1f8b4c}.gif{height:200px;border-radius:18px;display:flex;align-items:center;justify-content:center}
 .gif img{max-width:100%;max-height:100%}.big{font-size:64px;text-align:center;margin:12px}
 dialog{background:#222831;color:#eee;border:1px solid #777;border-radius:16px}
 </style></head><body><main id="m"></main>
@@ -15,6 +15,15 @@ dialog{background:#222831;color:#eee;border:1px solid #777;border-radius:16px}
 <script>
 const $=id=>document.getElementById(id),KEY='gym1';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const GIF_MAP={
+ 'db bench press':'gifs/bench_press.gif',
+ 'lat pulldown – chwyt neutralny':'gifs/lat_pulldown.gif'
+};
+const autoGif=e=>{
+ if(e.gif)return e.gif;
+ const k=e.n.trim().toLowerCase();
+ return GIF_MAP[k]||'gifs/'+k.replace(/\s+/g,'_')+'.gif';
+};
 function ex(n,s,min,max,u='x',inc=1,rest=120){return{id:Math.random().toString(36).slice(2),n,s,min,max,u,inc,rest,ws:2.5,t:Array(s).fill(min),w:Array(s).fill(0),gif:''}}
 const run=()=>ex('Bieżnia',1,15,15,'min',0,0);
 function defaults(){return{plans:{
@@ -61,7 +70,8 @@ function render(){expire();const[v,p,id]=view,m=$('m');
   $('fin').onclick=()=>ask('Zakończyć trening i zapisać?',()=>{close(p,true);go('home')})}
  else{const e=list.find(x=>x.id===id),n=done(p,e),t=S.timer,mine=t&&t.id===id,prev=[...S.log].reverse().find(l=>l.id===id),r=S.ses[p]?.sets[id]||[];
   const kg=e.w[n]||r[n-1]?.kg||0;
-  let h=head(`Trening ${p} | ${esc(e.n)}`)+`<div class="gif">${e.gif?`<img src="${esc(e.gif)}" alt="">`:'miejsce na GIF'}</div>`;
+  const g=autoGif(e);
+  let h=head(`Trening ${p} | ${esc(e.n)}`)+`<div class="gif"><img src="${esc(g)}" alt="" onerror="this.remove()"></div>`;
   if(prev)h+=`<small>Ostatnio: ${prev.sets.map(x=>(x.kg?x.kg+' kg × ':'')+x.reps).join(', ')} ${prev.unit}</small>`;
   if(mine)h+=`<div class="big" id="clock">${fmt(left())}</div><div class="row"><button id="pause">${t.paused!=null?'Wznów':'Pauza'}</button><button id="skip">Pomiń</button></div>`;
   else if(n>=e.s)h+='<h2>Ćwiczenie wykonane ✔</h2>';
